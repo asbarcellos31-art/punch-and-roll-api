@@ -1420,7 +1420,8 @@ function renderFinGeral(){
   const _gAReceber = Math.max(0, _gRecPot - recMes);
   const _gShopLinha = recMesShop>0 ? '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(99,102,241,.08);border-radius:6px;border-left:3px solid #818cf8"><span style="font-size:12px">&#x1F6D2; Loja / Shop</span><span style="font-size:13px;font-weight:700;color:#818cf8">'+fmtR(recMesShop)+'</span></div>' : '';
   const _gEntradasLinha = recMesEntradas>0 ? '<div onclick="finNavTo(\'contas\')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(34,197,94,.06);border-radius:6px;border-left:3px solid var(--green)"><span style="font-size:12px">&#x1F4B5; Entradas avulsas 👆</span><span style="font-size:13px;font-weight:700;color:var(--green)">'+fmtR(recMesEntradas)+'</span></div>' : '';
-  const _aReceberAlunos = cache.alunos.filter(a=>!a.cortesia&&(a.status==='vencendo'||a.status==='atrasado'));
+  const _sitMes = _situacaoAlunosMes(mesCur);
+  const _aReceberAlunos = _sitMes.aReceber;
   const _gAReceberReal = _aReceberAlunos.reduce((s,a)=>s+parseFloat(a.valor||0),0);
   const _gAReceberLinha = _aReceberAlunos.length>0 ? '<div onclick="verAReceberDoMes()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(245,158,11,.07);border-radius:6px;border-left:3px dashed var(--yellow)"><span style="font-size:12px">&#x23F3; A receber — '+_aReceberAlunos.length+' aluno(s) 👆</span><span style="font-size:13px;font-weight:700;color:var(--yellow)">'+fmtR(_gAReceberReal)+'</span></div>' : '';
   const _taxaMP = Math.max(0, recMesMensBruto - recMesMens); // taxa real cobrada pelo MP
@@ -1429,7 +1430,7 @@ function renderFinGeral(){
   const _geralReceitasHTML = '<div class="card" style="margin-bottom:10px"><div class="card-title">&#x1F4B0; Receitas '+nomeMes+' — Por Fonte</div><div style="display:flex;flex-direction:column;gap:7px;margin-top:6px"><div onclick="verPagantesDoMes(\''+mesCur+'\')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(34,197,94,.08);border-radius:6px;border-left:3px solid var(--green)"><span style="font-size:12px">&#x1F49A; Mensalidades recebidas (bruto) 👆</span><span style="font-size:13px;font-weight:700;color:var(--green)">'+fmtR(recMesMensBruto)+' <span style="font-size:10px;font-weight:400;color:var(--muted)">('+_gQtdAlunosPg+' alunos · '+_gQtdPgtos+' pgtos)</span></span></div>'+_taxaLinha+_gShopLinha+_gEntradasLinha+_gAReceberLinha+'<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 10px;background:var(--panel);border-radius:6px;border-top:2px solid var(--border);margin-top:2px"><span style="font-size:12px;font-weight:600">Total recebido (líquido)</span><span style="font-size:15px;font-weight:700;color:var(--green)">'+fmtR(recMes)+'</span></div></div></div>';
   document.getElementById('fin-content').innerHTML=`
     <div class="grid4">
-      <div class="kpi kg"><div class="kpi-label">Receita ${nomeMes}</div><div class="kpi-val" style="font-size:18px">${fmtR(recMes)}</div><div class="kpi-sub">líquido · ${_gQtdAlunosPg} alunos pagaram</div></div>
+      <div class="kpi kg"><div class="kpi-label">Receita ${nomeMes}</div><div class="kpi-val" style="font-size:18px">${fmtR(recMes)}</div><div class="kpi-sub">líquido · ${_gQtdAlunosPg} pagaram + ${_sitMes.cobertos.length} já pagos antes · ${_sitMes.aReceber.length} a receber</div></div>
       <div class="kpi kr"><div class="kpi-label">Despesas ${nomeMes}</div><div class="kpi-val" style="font-size:18px">${fmtR(desMes)}</div><div class="kpi-sub">${despPendentes.length} pendente(s) no mês</div></div>
       <div class="kpi ${resultado>=0?'kg':'kr'}"><div class="kpi-label">Resultado</div><div class="kpi-val" style="font-size:18px;color:${resultado>=0?'var(--green)':'#f87171'}">${resultado>=0?'+':''}${fmtR(resultado)}</div><div class="kpi-sub">recebido no mês − despesas do mês (inclui sócios)</div></div>
       <div class="kpi ky"><div class="kpi-label">Mensalidade Média</div><div class="kpi-val" style="font-size:18px">${fmtR(ticketMedio)}</div><div class="kpi-sub">valor do plano por mês · ${nAtivos} ativos</div></div>
@@ -2262,11 +2263,16 @@ function relatorioFluxo() {
     const entradaReal = receitaDoMes(mes).liq + entradaManualRecebida;
     const qtdRecebidos = new Set(recMes.map(r => r.alunoId)).size;
 
-    // Alunos que ainda não pagaram neste mês
+    // Só espera pagamento de quem VENCE até o fim deste mês. Quem já está coberto (semestral/anual
+    // pago antes, ou mensal pago adiantado) conta como em dia no mês e não entra no "a receber".
+    const fimMes = mes + '-31';
+    const venceNoMes = a => !a.venc || String(a.venc).slice(0, 10) <= fimMes;
     const alunosQueJaPagaram = new Set(recMes.map(r => r.alunoId));
-    const alunosPendentes = alunosPagantes.filter(a => !alunosQueJaPagaram.has(a.id));
+    const alunosPendentes = alunosPagantes.filter(a => !alunosQueJaPagaram.has(a.id) && venceNoMes(a));
+    const alunosCobertos = alunosPagantes.filter(a => !alunosQueJaPagaram.has(a.id) && !venceNoMes(a));
     const entradaPrevista = alunosPendentes.reduce((s, a) => s + parseFloat(a.valor || 0), 0) + entradaManualPendente;
-    const totalPrevisto = isFuturo ? receitaPotencial : entradaReal + entradaPrevista;
+    const potencialMes = alunosPagantes.filter(venceNoMes).reduce((s, a) => s + parseFloat(a.valor || 0), 0);
+    const totalPrevisto = isFuturo ? potencialMes : entradaReal + entradaPrevista;
 
     const despMes = despesas.filter(d => d.tipo!=='entrada' && (d.data_vencimento || '').startsWith(mes));
     const saidasPagas = despMes.filter(d => d.status === 'pago').reduce((s, d) => s + parseFloat(d.valor || 0), 0);
@@ -2288,8 +2294,8 @@ function relatorioFluxo() {
       <td style="font-weight:700">${nomeMes(mes)} ${tag}</td>
       <td style="color:#16a34a;font-weight:600">R$ ${entradaReal.toFixed(2).replace('.', ',')}<br><span style="font-size:9px;color:#888">${qtdRecebidos} aluno(s)</span></td>
       <td style="color:${entradaPrevista > 0 && !isFuturo ? '#ca8a04' : '#888'};font-weight:${entradaPrevista > 0 && !isFuturo ? '600' : '400'}">
-        ${isFuturo ? `<span style="color:#888">R$ ${receitaPotencial.toFixed(2).replace('.', ',')} pot.</span>`
-                   : (entradaPrevista > 0 ? `R$ ${entradaPrevista.toFixed(2).replace('.', ',')}<br><span style="font-size:9px;color:#888">${alunosPendentes.length} pendente(s)</span>` : '<span style="color:#16a34a">✅ Todos pagaram</span>')}
+        ${isFuturo ? `<span style="color:#888">R$ ${potencialMes.toFixed(2).replace('.', ',')} pot.</span>${alunosCobertos.length ? `<br><span style="font-size:9px;color:#888">${alunosCobertos.length} já pago(s) antes</span>` : ''}`
+                   : (entradaPrevista > 0 ? `R$ ${entradaPrevista.toFixed(2).replace('.', ',')}<br><span style="font-size:9px;color:#888">${alunosPendentes.length} pendente(s)${alunosCobertos.length ? ` · ${alunosCobertos.length} já pago(s) antes` : ''}</span>` : `<span style="color:#16a34a">✅ Todos pagaram</span>${alunosCobertos.length ? `<br><span style="font-size:9px;color:#888">${alunosCobertos.length} já pago(s) antes</span>` : ''}`)}
       </td>
       <td style="color:#dc2626;font-weight:600">R$ ${saidasPagas.toFixed(2).replace('.', ',')}</td>
       <td style="color:${saidasPendentes > 0 ? '#ca8a04' : '#888'};font-weight:${saidasPendentes > 0 ? '600' : '400'}">
@@ -2904,9 +2910,22 @@ async function confirmarPagamentoAluno(){
 async function registrarPagamento(alunoId){abrirModalRegistrarPag(alunoId);}
 async function excluirHistorico(id){if(!confirm('Remover pagamento?'))return;try{await DEL('/api/pagamentos/'+id);mensHistorico=mensHistorico.filter(x=>x.id!=id);renderMensHistorico();}catch(e){alert('Erro: '+e.message);}}
 
+// Situação do mês por aluno pagante (sem cortesia/inativo): pagou no mês, já pago antes
+// (semestral/anual ou mensal adiantado: vence depois do fim do mês) ou a receber (vence até o fim do mês).
+function _situacaoAlunosMes(mes){
+  const fimMes = mes + '-31';
+  const pagantes = cache.alunos.filter(a=>!a.cortesia&&a.status!=='inativo');
+  const pagou = new Set((mensHistorico||[]).filter(p=>p.status==='pago'&&String(p.data||'').slice(0,7)===mes).map(p=>p.alunoId));
+  const pagaram = pagantes.filter(a=>pagou.has(a.id));
+  const cobertos = pagantes.filter(a=>!pagou.has(a.id)&&a.venc&&String(a.venc).slice(0,10)>fimMes);
+  const aReceber = pagantes.filter(a=>!pagou.has(a.id)&&!(a.venc&&String(a.venc).slice(0,10)>fimMes));
+  return { pagantes, pagaram, cobertos, aReceber };
+}
+
 function verAReceberDoMes(){
   const agora = new Date();
-  const pendentes = cache.alunos.filter(a=>!a.cortesia&&(a.status==='vencendo'||a.status==='atrasado'));
+  const _mesAR = `${agora.getFullYear()}-${String(agora.getMonth()+1).padStart(2,'0')}`;
+  const pendentes = _situacaoAlunosMes(_mesAR).aReceber;
   const box = criarModal('modal-a-receber','⏳ A receber — '+agora.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}));
   box.innerHTML += pendentes.length===0
     ? '<div style="text-align:center;color:var(--muted);font-size:13px;padding:16px">Todos pagaram! ✅</div>'
