@@ -598,7 +598,7 @@ function showEmpty(el, msg) { el.innerHTML='<div class="loading">'+msg+'</div>';
 
 async function renderDashboard() {
   const pg = document.getElementById('page-dashboard');
-  const pagantes = cache.alunos.filter(a=>!a.cortesia);
+  const pagantes = cache.alunos.filter(a=>!a.cortesia && a.status!=='inativo'); // inativo não é pagante
   const ativos = pagantes.filter(a=>a.status==='ativo').length;
   const atrasados = pagantes.filter(a=>a.status==='atrasado').length;
   const vencendo = pagantes.filter(a=>a.status==='vencendo').length;
@@ -2674,7 +2674,7 @@ async function confirmarMovimento(id,tipo){
 
 function renderFinInadimplencia(){
   const atrasados=cache.alunos.filter(a=>a.status==='atrasado'&&!a.cortesia);
-  const pagantes=cache.alunos.filter(a=>!a.cortesia);
+  const pagantes=cache.alunos.filter(a=>!a.cortesia && a.status!=='inativo'); // inativo não é pagante
   const valorAberto=atrasados.reduce((s,a)=>s+parseFloat(a.valor||0),0);
   const taxaAdim=pagantes.length>0?Math.round((pagantes.length-atrasados.length)/pagantes.length*100):100;
   document.getElementById('fin-content').innerHTML=`
@@ -2731,7 +2731,7 @@ function renderMensOverview(){
   const atrasados=cache.alunos.filter(a=>a.status==='atrasado'&&!a.cortesia);
   const vencendo=cache.alunos.filter(a=>a.status==='vencendo'&&!a.cortesia);
   const ativos=cache.alunos.filter(a=>a.status==='ativo'&&!a.cortesia);
-  const pagantes=cache.alunos.filter(a=>!a.cortesia);
+  const pagantes=cache.alunos.filter(a=>!a.cortesia && a.status!=='inativo'); // inativo não é pagante
   // Receita/mês = valor REALMENTE recebido este mês (tabela pagamentos), não projeção por
   // "valor/mês" do aluno — semestral/anual paga o total de uma vez só no mês da renovação,
   // não gera receita todo mês em que está ativo.
