@@ -505,6 +505,7 @@ async function carregarTudo() {
   } catch(e) { console.error('Erro ao carregar dados:', e.message); }
   try {
     const pagamentos = await GET('/api/pagamentos');
+    cache.pagamentos = Array.isArray(pagamentos) ? pagamentos : []; // histórico completo, usado pela regra de preço (precos.js)
     mensHistorico = Array.isArray(pagamentos) ? pagamentos.map(p=>({id:p.id, alunoId:p.aluno_id, alunoNome:p.aluno_nome, valor:p.valor, valorLiquido:p.valor_liquido, data:p.data_pagamento||p.criado_em, metodo:p.metodo, status:p.status})) : [];
   } catch(e) { console.error('Erro ao carregar pagamentos:', e.message); }
 }
