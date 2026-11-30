@@ -1,4 +1,4 @@
-const CACHE = 'punch-and-roll-v8';
+const CACHE = 'punch-and-roll-v9';
 
 const PRECACHE = [
   '/',
@@ -8,7 +8,7 @@ const PRECACHE = [
   '/shop.html',
   '/horarios.html',
   '/assinar-contrato.html',
-  '/precos.js?v=2',
+  '/precos.js?v=3',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',

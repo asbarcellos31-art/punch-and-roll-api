@@ -25,6 +25,23 @@
   const tabelaNova = hoje => (hoje || diaBR()) >= VIRADA;
   const precoTabela = (base, hoje) => base + (tabelaNova(hoje) ? REAJUSTE : 0);
 
+  // Preço de abertura de cada mensal, pelo final do plano_id gravado no pagamento
+  const BASE_MENSAL = {
+    mensal_boxe_3x: 159, mensal_jj_3x: 159, mensal_boxe_livre: 199, mensal_jj_livre: 199,
+    mensal_amb_3x: 269, mensal_amb_livre: 329,
+  };
+  // Já pagou um mensal pela tabela nova? Então perdeu o preço antigo de vez.
+  // Compara com o preço de 2027 cheio e com os cupons do portal (R$ 10, R$ 15 e 10%).
+  // Nenhum desses valores coincide com um preço de abertura (com ou sem cupom) do mesmo plano.
+  function jaPagouPrecoNovo(pagamentos) {
+    return (pagamentos || []).some(p => {
+      const base = BASE_MENSAL[p.plano_id];
+      if (!base || p.status !== 'pago' || soData(p.data_pagamento) < VIRADA) return false;
+      const novo = base + REAJUSTE, pago = parseFloat(p.valor);
+      return [novo, novo - 10, novo - 15, novo * 0.9].some(v => Math.abs(v - pago) < 0.02);
+    });
+  }
+
   // Já era aluno antes da virada?
   function jaEraAluno(aluno, pagamentos) {
     const desde = dataHoraBR(aluno.criado_em) || soData(aluno.inicio);
@@ -35,14 +52,15 @@
 
   // Mensal garantido: já era aluno, está no mensal, paga até o dia do vencimento
   // e esse vencimento é até 30/06/2027. Um dia de atraso já usa a tabela nova.
-  // ATENÇÃO: isto só olha o vencimento atual. Perder o preço de vez depende do servidor.
+  // Quem já pagou o preço novo (no histórico ou no cadastro) não volta ao antigo.
   function mensalGarantido(aluno, pagamentos, hoje) {
     if (!aluno) return false;
     hoje = hoje || diaBR();
     const venc = soData(aluno.venc || aluno.vencimento);
     if (!venc || venc > GARANTIA_ATE || hoje > venc) return false;
     if (!/^\s*mensal/i.test(aluno.plano || '')) return false;
-    if (MENSAIS_NOVOS.includes(parseFloat(aluno.valor))) return false; // já perdeu o preço antigo
+    if (MENSAIS_NOVOS.includes(parseFloat(aluno.valor))) return false; // já perdeu (cadastro)
+    if (jaPagouPrecoNovo(pagamentos)) return false; // já perdeu (histórico)
     return jaEraAluno(aluno, pagamentos);
   }
 
@@ -54,11 +72,11 @@
 
   // Valor do aluno ao registrar um pagamento no admin (data = dia do pagamento).
   // Só mexe no mensal que ainda está com o preço de abertura; valores especiais e planos longos ficam iguais.
-  function valorNoPagamento(plano, aluno, data) {
+  function valorNoPagamento(plano, aluno, data, pagamentos) {
     const atual = parseFloat(aluno.valor) || 0;
     if (!plano || plano.meses !== 1 || !tabelaNova(data)) return aluno.valor;
     const base = plano.base === undefined ? plano.valor : plano.base;
-    if (atual !== base || mensalGarantido(aluno, [], data)) return aluno.valor;
+    if (atual !== base || mensalGarantido(aluno, pagamentos || [], data)) return aluno.valor;
     return base + REAJUSTE;
   }
 
@@ -74,5 +92,5 @@
     return no;
   }
 
-  g.PRPrecos = { VIRADA, GARANTIA_ATE, REAJUSTE, diaBR, tabelaNova, precoTabela, mensalGarantido, precoAluno, valorNoPagamento, aplicarTabela };
+  g.PRPrecos = { VIRADA, GARANTIA_ATE, REAJUSTE, diaBR, tabelaNova, precoTabela, mensalGarantido, precoAluno, jaPagouPrecoNovo, valorNoPagamento, aplicarTabela };
 })(typeof window !== 'undefined' ? window : globalThis);
