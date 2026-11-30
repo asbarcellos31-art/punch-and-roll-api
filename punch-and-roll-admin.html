@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#d4111c">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="/precos.js?v=1"></script>
+<script src="/precos.js?v=2"></script>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -2922,8 +2922,9 @@ async function renovarSelecionados(){
       const meses=plano?.meses||1;
       const novoVenc=new Date(a.venc&&a.venc>todayStr?a.venc:todayStr);
       novoVenc.setMonth(novoVenc.getMonth()+meses);
-      await PUT('/api/alunos/'+id,{...a,status:'ativo',venc:novoVenc.toISOString().slice(0,10)});
-      await POST('/api/pagamentos',{aluno_id:id,descricao:'Mensalidade '+a.nome,valor:a.valor,data_pagamento:data,status:'pago',metodo});
+      const valorPag=PRPrecos.valorNoPagamento(plano,a,data); // atrasou em 2027: passa a pagar o preço novo
+      await PUT('/api/alunos/'+id,{...a,valor:valorPag,status:'ativo',venc:novoVenc.toISOString().slice(0,10)});
+      await POST('/api/pagamentos',{aluno_id:id,descricao:'Mensalidade '+a.nome,valor:valorPag,data_pagamento:data,status:'pago',metodo});
       ok++;
     }catch(e){console.error(e);}
   }
@@ -2959,7 +2960,7 @@ async function confirmarPagamentoAluno(){
     const meses=plano?.meses||1;
     const base=a.venc&&a.venc>todayStr?a.venc:todayStr;
     const novoVenc=new Date(base); novoVenc.setMonth(novoVenc.getMonth()+meses);
-    await PUT('/api/alunos/'+alunoId,{...a,status:'ativo',venc:novoVenc.toISOString().slice(0,10)});
+    await PUT('/api/alunos/'+alunoId,{...a,valor:PRPrecos.valorNoPagamento(plano,a,data),status:'ativo',venc:novoVenc.toISOString().slice(0,10)});
     await POST('/api/pagamentos',{aluno_id:alunoId,descricao:'Mensalidade '+a.nome,valor,data_pagamento:data,status:'pago',metodo});
     document.getElementById('modal-reg-pag').remove();
     await carregarTudo(); alert('✅ Pagamento registrado!'); renderPagamentos();

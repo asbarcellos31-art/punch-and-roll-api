@@ -4,6 +4,7 @@
   const VIRADA = '2027-01-01';        // 1º dia da tabela nova
   const GARANTIA_ATE = '2027-06-30';  // último vencimento com preço antigo no mensal
   const REAJUSTE = 20;                // R$ por mês, em todos os planos
+  const MENSAIS_NOVOS = [159, 199, 269, 329].map(v => v + REAJUSTE); // cadastro no mensal com um destes = já paga 2027
 
   // Data (AAAA-MM-DD) no horário de Brasília, seja qual for o fuso do aparelho
   function diaBR(d) {
@@ -41,6 +42,7 @@
     const venc = soData(aluno.venc || aluno.vencimento);
     if (!venc || venc > GARANTIA_ATE || hoje > venc) return false;
     if (!/^\s*mensal/i.test(aluno.plano || '')) return false;
+    if (MENSAIS_NOVOS.includes(parseFloat(aluno.valor))) return false; // já perdeu o preço antigo
     return jaEraAluno(aluno, pagamentos);
   }
 
@@ -48,6 +50,16 @@
   function precoAluno(plano, aluno, pagamentos, hoje) {
     if (plano.meses === 1 && mensalGarantido(aluno, pagamentos, hoje)) return plano.valor;
     return precoTabela(plano.valor, hoje);
+  }
+
+  // Valor do aluno ao registrar um pagamento no admin (data = dia do pagamento).
+  // Só mexe no mensal que ainda está com o preço de abertura; valores especiais e planos longos ficam iguais.
+  function valorNoPagamento(plano, aluno, data) {
+    const atual = parseFloat(aluno.valor) || 0;
+    if (!plano || plano.meses !== 1 || !tabelaNova(data)) return aluno.valor;
+    const base = plano.base === undefined ? plano.valor : plano.base;
+    if (atual !== base || mensalGarantido(aluno, [], data)) return aluno.valor;
+    return base + REAJUSTE;
   }
 
   // Atualiza uma tabela inteira (objetos/listas aninhados). Pode rodar várias vezes.
@@ -62,5 +74,5 @@
     return no;
   }
 
-  g.PRPrecos = { VIRADA, GARANTIA_ATE, REAJUSTE, diaBR, tabelaNova, precoTabela, mensalGarantido, precoAluno, aplicarTabela };
+  g.PRPrecos = { VIRADA, GARANTIA_ATE, REAJUSTE, diaBR, tabelaNova, precoTabela, mensalGarantido, precoAluno, valorNoPagamento, aplicarTabela };
 })(typeof window !== 'undefined' ? window : globalThis);
