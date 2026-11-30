@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#d4111c">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="/precos.js?v=1"></script>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -379,6 +380,7 @@ const PLANOS = {
     {id:'anual_amb_livre',nome:'Anual — Ambos Livre',valor:289,meses:12},
   ],
 };
+PRPrecos.aplicarTabela(PLANOS); // a partir de 01/01/2027 usa a tabela nova (precos.js)
 
 let _token = localStorage.getItem('pr_admin_token')||'';
 let _meuNivel = localStorage.getItem('pr_admin_nivel')||'master';
@@ -789,6 +791,7 @@ document.addEventListener('change', e => {
 
 function atualizarPlanos() {
   const mod = document.getElementById('a-modalidade').value;
+  PRPrecos.aplicarTabela(PLANOS);
   const lista = PLANOS[mod]||[];
   document.getElementById('a-plano').innerHTML = lista.length===0
     ? '<option value="">Selecione a modalidade primeiro</option>'
@@ -820,10 +823,14 @@ async function salvarAluno() {
   if(senha&&senha!==senha2){alert('As senhas não coincidem!');return;}
   const todos=[...PLANOS.boxe,...PLANOS.jiujitsu,...PLANOS.ambos];
   const plano=todos.find(p=>p.id===planoId);
+  // Editar sem trocar o plano mantém o valor do aluno (preço garantido); plano novo usa a tabela do dia
+  const _antes=editingAlunoId?cache.alunos.find(x=>x.id===editingAlunoId):null;
+  const _mesmoPlano=_antes&&(_antes.planoId||_antes.plano_id)===planoId;
+  const valorPlano=(_mesmoPlano&&parseFloat(_antes.valor)>0)?parseFloat(_antes.valor):(plano?.valor||0);
   const btn=document.getElementById('btn-salvar-aluno');
   btn.textContent='Salvando...'; btn.disabled=true;
   const cortesia = document.getElementById('a-cortesia').checked;
-  const dados={nome,senha:senha||'123',cpf:document.getElementById('a-cpf').value||'',nasc:document.getElementById('a-nasc').value||'',sexo:document.getElementById('a-sexo').value||'',tel,email:document.getElementById('a-email').value||'',end:document.getElementById('a-end').value||'',cidade:document.getElementById('a-cidade').value||'São José',cep:document.getElementById('a-cep').value||'',emergNome:document.getElementById('a-emerg-nome').value||'',emergTel:document.getElementById('a-emerg-tel').value||'',parentesco:document.getElementById('a-parentesco').value||'',saude:document.getElementById('a-saude').value||'',alergia:document.getElementById('a-alergia').value||'',modalidade,nivel:document.getElementById('a-nivel').value||'iniciante',planoId,plano:plano?.nome||'',valor:plano?.valor||0,inicio:document.getElementById('a-inicio').value||todayStr,venc:document.getElementById('a-venc').value||'',pagto:document.getElementById('a-pagto').value||'pix',obs:document.getElementById('a-obs').value||'',status:'ativo',cortesia,cortesia_motivo:cortesia?document.getElementById('a-cortesia-motivo').value.trim()||null:null};
+  const dados={nome,senha:senha||'123',cpf:document.getElementById('a-cpf').value||'',nasc:document.getElementById('a-nasc').value||'',sexo:document.getElementById('a-sexo').value||'',tel,email:document.getElementById('a-email').value||'',end:document.getElementById('a-end').value||'',cidade:document.getElementById('a-cidade').value||'São José',cep:document.getElementById('a-cep').value||'',emergNome:document.getElementById('a-emerg-nome').value||'',emergTel:document.getElementById('a-emerg-tel').value||'',parentesco:document.getElementById('a-parentesco').value||'',saude:document.getElementById('a-saude').value||'',alergia:document.getElementById('a-alergia').value||'',modalidade,nivel:document.getElementById('a-nivel').value||'iniciante',planoId,plano:plano?.nome||'',valor:valorPlano,inicio:document.getElementById('a-inicio').value||todayStr,venc:document.getElementById('a-venc').value||'',pagto:document.getElementById('a-pagto').value||'pix',obs:document.getElementById('a-obs').value||'',status:'ativo',cortesia,cortesia_motivo:cortesia?document.getElementById('a-cortesia-motivo').value.trim()||null:null};
   try {
     if(editingAlunoId) await PUT('/api/alunos/'+editingAlunoId,dados);
     else await POST('/api/alunos',dados);

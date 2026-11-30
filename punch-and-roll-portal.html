@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#d4111c">
 <script>if(location.protocol==='http:'&&location.hostname!=='localhost')location.replace(location.href.replace('http:','https:'));</script>
 <script src="https://sdk.mercadopago.com/js/v2"></script>
+<script src="/precos.js?v=1"></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Punch and Roll Fight Team">
 <meta property="og:title" content="Portal do Aluno — Punch and Roll">
@@ -704,7 +705,7 @@ function getMp(){ return _mp; }
 window.addEventListener('load', () => { try { _mp = new MercadoPago(MP_KEY,{locale:'pt-BR'}); } catch(e){} });
 
 function renderAlterarPlano(a) {
-  const planos = PLANOS_PORTAL[a.modalidade] || [];
+  const planos = planosDe(a.modalidade);
   if (!planos.length) return '';
   return `<div class="card">
     <div class="card-title">🔄 Renovar / Alterar Plano</div>
@@ -723,9 +724,14 @@ function renderAlterarPlano(a) {
         }
       </div>`;
     }).join('')}
-    ${a.modalidade!=='ambos'?`<button onclick="abrirRenovacao('mensal_amb_3x','Mensal — Ambos 3x/sem',269,1)" style="width:100%;padding:10px;background:var(--red);color:#fff;border:none;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:6px">⚡ Mudar para o Combo (Boxe + Jiu-Jitsu) →</button>`:''}
-    <button onclick="abrirRenovacao('${(PLANOS_PORTAL[a.modalidade]||[])[0]?.id}','${(PLANOS_PORTAL[a.modalidade]||[])[0]?.nome}',${(PLANOS_PORTAL[a.modalidade]||[])[0]?.valor||0},${(PLANOS_PORTAL[a.modalidade]||[])[0]?.meses||1},'same')" style="width:100%;padding:10px;background:rgba(212,17,28,.1);color:var(--red);border:1px solid rgba(212,17,28,.3);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer;margin-top:4px">🔄 Renovar plano atual</button>
+    ${a.modalidade!=='ambos'?`<button onclick="abrirRenovacao('mensal_amb_3x','Mensal — Ambos 3x/sem',${planosDe('ambos')[0].valor},1)" style="width:100%;padding:10px;background:var(--red);color:#fff;border:none;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:6px">⚡ Mudar para o Combo (Boxe + Jiu-Jitsu) →</button>`:''}
+    <button onclick="abrirRenovacao('${(PLANOS_PORTAL[a.modalidade]||[])[0]?.id}','${(PLANOS_PORTAL[a.modalidade]||[])[0]?.nome}',${planos[0]?.valor||0},${(PLANOS_PORTAL[a.modalidade]||[])[0]?.meses||1},'same')" style="width:100%;padding:10px;background:rgba(212,17,28,.1);color:var(--red);border:1px solid rgba(212,17,28,.3);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer;margin-top:4px">🔄 Renovar plano atual</button>
   </div>`;
+}
+
+// Planos com o preço que vale hoje para este aluno (PLANOS_PORTAL guarda o preço de abertura; regra em precos.js)
+function planosDe(mod) {
+  return (PLANOS_PORTAL[mod]||[]).map(p => ({...p, valor: PRPrecos.precoAluno(p, aluno, cache.pagamentos)}));
 }
 
 let _renovPlano = null;
@@ -762,7 +768,7 @@ function renovSelecionarMod(mod) {
     const b=document.getElementById('renov-mod-'+m);
     if(b){b.style.background=m===mod?'var(--red)':'var(--panel2)';b.style.color=m===mod?'#fff':'var(--muted)';}
   });
-  const planos = PLANOS_PORTAL[mod]||[];
+  const planos = planosDe(mod);
   document.getElementById('renov-planos').innerHTML = planos.map(p=>`
     <div onclick="renovSelecionarPlano('${p.id}','${p.nome}',${p.valor},${p.meses})" id="rp-${p.id}"
       style="padding:10px 12px;border-radius:6px;border:1px solid var(--border);background:var(--panel2);margin-bottom:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center">
@@ -798,7 +804,8 @@ function abrirRenovacao(id, nome, valor, meses, tipo) {
   // Inicializa seletor de modalidade/plano
   renovSelecionarMod(_renovMod);
   // Se veio com plano específico, seleciona ele
-  if(id && id!==undefined && (PLANOS_PORTAL[_renovMod]||[]).find(x=>x.id===id)) renovSelecionarPlano(id,nome,valor,meses);
+  const _pSel = id ? planosDe(_renovMod).find(x=>x.id===id) : null;
+  if(_pSel) renovSelecionarPlano(_pSel.id,_pSel.nome,_pSel.valor,_pSel.meses);
   document.getElementById('modal-renovacao').style.display='flex';
 }
 
@@ -847,6 +854,15 @@ function setRenovMetodo(m) {
 
 async function confirmarRenovacao() {
   const btn = document.getElementById('renov-btn');
+  // Tela aberta durante a virada ou o vencimento: não cobra um preço que já mudou
+  const _atual = planosDe(_renovMod).find(x=>x.id===_renovPlano?.id);
+  if(_atual && _atual.valor !== _renovPlano.valor) {
+    const _id = _atual.id;
+    renovSelecionarMod(_renovMod);
+    renovSelecionarPlano(_id,_atual.nome,_atual.valor,_atual.meses);
+    alert('O valor deste plano foi atualizado. Confira o novo valor antes de pagar.');
+    return;
+  }
   btn.disabled=true; btn.textContent='Processando...';
   const p = _renovPlano;
   const valorFinal = (p.valor||0) - (_renovDesconto||0);

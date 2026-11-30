@@ -20,6 +20,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script>if(location.protocol==='http:'&&location.hostname!=='localhost')location.replace(location.href.replace('http:','https:'));</script>
 <script src="https://sdk.mercadopago.com/js/v2"></script>
+<script src="/precos.js?v=1"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--black:#ffffff;--dark:#f3f4f6;--panel:#ffffff;--panel2:#f9fafb;--border:#e5e7eb;--red:#d4111c;--red2:#b91c1c;--white:#111827;--muted:#6b7280;--muted2:#d1d5db;--green:#16a34a;--green2:#15803d;}
@@ -364,6 +365,7 @@ const PLANOS = {
     ],
   },
 };
+PRPrecos.aplicarTabela(PLANOS); // a partir de 01/01/2027 usa a tabela nova (precos.js)
 const BENEFICIOS={
   boxe:['Todas as aulas de Boxe','Check-in pelo portal do aluno','Sparring supervisionado','Condicionamento físico','Acompanhamento do professor'],
   jiujitsu:['Todas as aulas de Jiu-Jitsu','Check-in pelo portal do aluno','Gi e No-Gi disponíveis','Competições com suporte da equipe','Acompanhamento do professor'],
@@ -517,7 +519,7 @@ function gerarContratoHTML(){
   const nascFmt=d.nasc?new Date(d.nasc+'T12:00:00').toLocaleDateString('pt-BR'):'—';
   const cancelClause=p.meses===1
     ?'<p>O plano mensal pode ser cancelado a qualquer momento, com comunicação prévia de <strong>30 dias</strong>.</p>'
-    :`<p>O cancelamento antecipado do plano ${p.meses===6?'semestral':'anual'} está sujeito a multa de <strong>20% sobre o valor restante</strong>. Permite <strong>congelamento de até 30 dias corridos</strong> por período mediante solicitação justificada.</p>`;
+    :`<p>O cancelamento antecipado do plano ${p.meses===6?'semestral':'anual'} está sujeito a multa de <strong>30% sobre o valor restante</strong>. Permite <strong>congelamento de até 30 dias corridos</strong> por período mediante solicitação justificada.</p>`;
   return `<div style="font-family:Arial,sans-serif;color:#f0f0f0;font-size:12px;line-height:1.8">
 <div style="text-align:center;border-bottom:2px solid #d4111c;padding-bottom:14px;margin-bottom:18px">
   <div style="font-size:20px;font-weight:700;letter-spacing:2px">PUNCH AND ROLL FIGHT TEAM</div>
