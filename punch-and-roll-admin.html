@@ -1389,14 +1389,59 @@ function renderFinTab(){
   else if(finTab==='inadimplencia')renderFinInadimplencia();
 }
 
+// ── Geral: navegação por mês (até 5 meses para trás, igual ao gráfico) ──
+function _mesMais(mes,delta){const[y,m]=mes.split('-').map(Number);const d=new Date(y,m-1+delta,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;}
+function _mesHoje(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;}
+let geralMes=_mesHoje();
+function geralMesNav(delta){
+  const novo=_mesMais(geralMes,delta),hoje=_mesHoje();
+  if(novo>hoje||novo<_mesMais(hoje,-5))return;
+  geralMes=novo;renderFinGeral();
+}
+// Caixa do mês — MESMA conta da tela Contas (renderFinContas): mensalidades/loja do mês ANTERIOR
+// + entradas lançadas no mês − pago pelo caixa (sem sócio) − devolução a sócio.
+function caixaDoMes(mes){
+  const ant=_mesMais(mes,-1), n=v=>parseFloat(v||0), soma=l=>l.reduce((t,d)=>t+n(d.valor),0);
+  const mensShop=k=>n((finResumo?.historicoRec||[]).find(h=>h.mes===k)?.total)+n((finResumo?.historicoShop||[]).find(h=>h.mes===k)?.total);
+  const doMes=(finResumo?.despesas||[]).filter(d=>String(d.data_vencimento||'').slice(0,7)===mes);
+  const entradas=doMes.filter(d=>d.tipo==='entrada'&&d.status==='pago');
+  const saidas=doMes.filter(d=>d.tipo!=='entrada');
+  const ehSocio=d=>['ANDERSON','LEONARDO','MELQUE'].includes((d.pago_por||'').toUpperCase());
+  const saldoAnt=soma(entradas.filter(_ehSaldoAnterior));
+  const avulsas=soma(entradas)-saldoAnt;
+  const pagoCaixa=soma(saidas.filter(d=>d.status==='pago'&&!ehSocio(d)));
+  const repasses=soma((finResumo?.repasses||[]).filter(r=>String(r.data).startsWith(mes)));
+  const recAnt=mensShop(ant), recMes=mensShop(mes);
+  return {ant,recAnt,recMes,saldoAnt,avulsas,saidas:pagoCaixa+repasses,saldo:recAnt+saldoAnt+avulsas-pagoCaixa-repasses};
+}
+function _geralPonteHTML(mes,resultado){
+  const c=caixaDoMes(mes);
+  const nm=k=>new Date(k+'-02T12:00:00').toLocaleDateString('pt-BR',{month:'long'});
+  // O que sobra da conta: diferença entre as despesas do mês e o que saiu do caixa no mês
+  // (conta a pagar, ou paga por sócio e ainda não devolvida / devolvida em outro mês).
+  const outras=Math.round((c.saldo-(resultado+c.recAnt-c.recMes+c.saldoAnt))*100)/100;
+  const val=v=>(v<0?'− ':'+ ')+fmtR(Math.abs(v));
+  const linha=(t,v,forte)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px${forte?';font-weight:700;background:var(--panel2)':''}"><span>${t}</span><span style="white-space:nowrap;font-weight:700;color:${v>=0?'var(--green)':'#f87171'}">${val(v)}</span></div>`;
+  return `<div class="card" style="margin-bottom:10px"><div class="card-title">🔎 De onde vem a diferença — ${nm(mes)}</div>
+    <div style="font-size:11px;color:var(--muted);margin:4px 0 8px">As contas de ${nm(mes)} são pagas com as mensalidades recebidas em ${nm(c.ant)}. As de ${nm(mes)} ficam para pagar as contas de ${nm(_mesMais(mes,1))}.</div>
+    ${linha(`Resultado de ${nm(mes)} (recebido − despesas)`,resultado,true)}
+    ${linha(`Recebido em ${nm(c.ant)}, usado em ${nm(mes)} (mensalidades e loja)`,c.recAnt)}
+    ${linha(`Recebido em ${nm(mes)}, fica para ${nm(_mesMais(mes,1))}`,-c.recMes)}
+    ${Math.abs(c.saldoAnt)>0.009?linha('Saldo anterior e acertos de saldo',c.saldoAnt):''}
+    ${Math.abs(outras)>0.009?linha('Contas a pagar ou pagas por sócio (diferença para o que saiu do caixa)',outras):''}
+    ${linha(`Saldo do caixa de ${nm(mes)} (igual ao Contas)`,c.saldo,true)}
+    <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="contasMes='${mes}';contasFilter='todas';finNavTo('contas')">Ver contas de ${nm(mes)}</button>
+  </div>`;
+}
+
 function renderFinGeral(){
   const ativos=cache.alunos.filter(a=>a.status==='ativo'&&!a.cortesia);
   const atrasados=cache.alunos.filter(a=>a.status==='atrasado'&&!a.cortesia);
   const vencendo=cache.alunos.filter(a=>a.status==='vencendo'&&!a.cortesia);
   const nAtivos=ativos.length;
   const ticketMedio=nAtivos>0?ativos.reduce((s,a)=>s+parseFloat(a.valor||0),0)/nAtivos:0;
-  const agora=new Date();
-  const mesCur=`${agora.getFullYear()}-${String(agora.getMonth()+1).padStart(2,'0')}`;
+  const mesCur=geralMes, ehMesAtual=mesCur===_mesHoje();
+  const agora=new Date(mesCur+'-02T12:00:00');
   // historicoRec.total já é LÍQUIDO (depois da taxa do MP); bruto vem separado — antes a tela
   // mostrava o líquido como "recebidas" e descontava a taxa de novo.
   const _gRec=receitaDoMes(mesCur);
@@ -1419,31 +1464,38 @@ function renderFinGeral(){
   const _gRecPot = cache.alunos.filter(a=>!a.cortesia&&a.status!=='inativo').reduce((s,a)=>s+parseFloat(a.valor||0),0);
   const _gAReceber = Math.max(0, _gRecPot - recMes);
   const _gShopLinha = recMesShop>0 ? '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(99,102,241,.08);border-radius:6px;border-left:3px solid #818cf8"><span style="font-size:12px">&#x1F6D2; Loja / Shop</span><span style="font-size:13px;font-weight:700;color:#818cf8">'+fmtR(recMesShop)+'</span></div>' : '';
-  const _gEntradasLinha = recMesEntradas>0 ? '<div onclick="finNavTo(\'contas\')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(34,197,94,.06);border-radius:6px;border-left:3px solid var(--green)"><span style="font-size:12px">&#x1F4B5; Entradas avulsas 👆</span><span style="font-size:13px;font-weight:700;color:var(--green)">'+fmtR(recMesEntradas)+'</span></div>' : '';
+  const _gEntradasLinha = recMesEntradas>0 ? '<div onclick="contasMes=\''+mesCur+'\';contasFilter=\'todas\';finNavTo(\'contas\')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(34,197,94,.06);border-radius:6px;border-left:3px solid var(--green)"><span style="font-size:12px">&#x1F4B5; Entradas avulsas 👆</span><span style="font-size:13px;font-weight:700;color:var(--green)">'+fmtR(recMesEntradas)+'</span></div>' : '';
   const _sitMes = _situacaoAlunosMes(mesCur);
   const _aReceberAlunos = _sitMes.aReceber;
   const _gAReceberReal = _aReceberAlunos.reduce((s,a)=>s+parseFloat(a.valor||0),0);
-  const _gAReceberLinha = _aReceberAlunos.length>0 ? '<div onclick="verAReceberDoMes()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(245,158,11,.07);border-radius:6px;border-left:3px dashed var(--yellow)"><span style="font-size:12px">&#x23F3; A receber — '+_aReceberAlunos.length+' aluno(s) 👆</span><span style="font-size:13px;font-weight:700;color:var(--yellow)">'+fmtR(_gAReceberReal)+'</span></div>' : '';
+  const _gAReceberLinha = ehMesAtual && _aReceberAlunos.length>0 ? '<div onclick="verAReceberDoMes()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(245,158,11,.07);border-radius:6px;border-left:3px dashed var(--yellow)"><span style="font-size:12px">&#x23F3; A receber — '+_aReceberAlunos.length+' aluno(s) 👆</span><span style="font-size:13px;font-weight:700;color:var(--yellow)">'+fmtR(_gAReceberReal)+'</span></div>' : '';
   const _taxaMP = Math.max(0, recMesMensBruto - recMesMens); // taxa real cobrada pelo MP
   const _liquido = recMesMens;
   const _taxaLinha = _taxaMP>0?'<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);padding:3px 10px"><span>Taxas Mercado Pago</span><span style="color:#f87171">− '+fmtR(_taxaMP)+'</span></div><div style="display:flex;justify-content:space-between;font-size:11px;font-weight:600;padding:3px 10px 6px"><span>Líquido</span><span style="color:var(--green)">'+fmtR(_liquido)+'</span></div>':'';
   const _geralReceitasHTML = '<div class="card" style="margin-bottom:10px"><div class="card-title">&#x1F4B0; Receitas '+nomeMes+' — Por Fonte</div><div style="display:flex;flex-direction:column;gap:7px;margin-top:6px"><div onclick="verPagantesDoMes(\''+mesCur+'\')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(34,197,94,.08);border-radius:6px;border-left:3px solid var(--green)"><span style="font-size:12px">&#x1F49A; Mensalidades recebidas (bruto) 👆</span><span style="font-size:13px;font-weight:700;color:var(--green)">'+fmtR(recMesMensBruto)+' <span style="font-size:10px;font-weight:400;color:var(--muted)">('+_gQtdAlunosPg+' alunos · '+_gQtdPgtos+' pgtos)</span></span></div>'+_taxaLinha+_gShopLinha+_gEntradasLinha+_gAReceberLinha+'<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 10px;background:var(--panel);border-radius:6px;border-top:2px solid var(--border);margin-top:2px"><span style="font-size:12px;font-weight:600">Total recebido (líquido)</span><span style="font-size:15px;font-weight:700;color:var(--green)">'+fmtR(recMes)+'</span></div></div></div>';
+  const _navBtn=(d,t,off)=>`<button onclick="geralMesNav(${d})" ${off?'disabled':''} aria-label="${d<0?'Mês anterior':'Próximo mês'}" style="width:28px;height:28px;border-radius:5px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);cursor:${off?'default':'pointer'};opacity:${off?.35:1};font-size:14px">${t}</button>`;
   document.getElementById('fin-content').innerHTML=`
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:10px">
+      ${_navBtn(-1,'◀',mesCur<=_mesMais(_mesHoje(),-5))}
+      <span style="font-size:12px;font-weight:600;min-width:130px;text-align:center;text-transform:capitalize">${agora.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</span>
+      ${_navBtn(1,'▶',ehMesAtual)}
+    </div>
     <div class="grid4">
-      <div class="kpi kg"><div class="kpi-label">Receita ${nomeMes}</div><div class="kpi-val" style="font-size:18px">${fmtR(recMes)}</div><div class="kpi-sub">líquido · ${_gQtdAlunosPg} pagaram + ${_sitMes.cobertos.length} já pagos antes · ${_sitMes.aReceber.length} a receber</div></div>
+      <div class="kpi kg"><div class="kpi-label">Receita ${nomeMes}</div><div class="kpi-val" style="font-size:18px">${fmtR(recMes)}</div><div class="kpi-sub">líquido · ${_gQtdAlunosPg} pagaram${ehMesAtual?` + ${_sitMes.cobertos.length} já pagos antes · ${_sitMes.aReceber.length} a receber`:''}</div></div>
       <div class="kpi kr"><div class="kpi-label">Despesas ${nomeMes}</div><div class="kpi-val" style="font-size:18px">${fmtR(desMes)}</div><div class="kpi-sub">${despPendentes.length} pendente(s) no mês</div></div>
       <div class="kpi ${resultado>=0?'kg':'kr'}"><div class="kpi-label">Resultado</div><div class="kpi-val" style="font-size:18px;color:${resultado>=0?'var(--green)':'#f87171'}">${resultado>=0?'+':''}${fmtR(resultado)}</div><div class="kpi-sub">recebido no mês − despesas do mês (inclui sócios)</div></div>
-      <div class="kpi ky"><div class="kpi-label">Mensalidade Média</div><div class="kpi-val" style="font-size:18px">${fmtR(ticketMedio)}</div><div class="kpi-sub">valor do plano por mês · ${nAtivos} ativos</div></div>
+      <div class="kpi ky"><div class="kpi-label">Mensalidade Média${ehMesAtual?'':' (hoje)'}</div><div class="kpi-val" style="font-size:18px">${fmtR(ticketMedio)}</div><div class="kpi-sub">valor do plano por mês · ${nAtivos} ativos</div></div>
     </div>
-    ${despVencidas.length>0?`<div class="alert alert-r" style="cursor:pointer" onclick="contasFilter='vencida';finNavTo('contas')">⚠️ ${despVencidas.length} conta(s) vencida(s) — clique para ver</div>`:''}
-    ${atrasados.length>0?`<div class="alert alert-r" style="cursor:pointer" onclick="finNavTo('inadimplencia')">🔴 ${atrasados.length} inadimplente(s) — clique para ver</div>`:''}
+    ${despVencidas.length>0?`<div class="alert alert-r" style="cursor:pointer" onclick="contasMes='${mesCur}';contasFilter='vencida';finNavTo('contas')">⚠️ ${despVencidas.length} conta(s) vencida(s) — clique para ver</div>`:''}
+    ${ehMesAtual&&atrasados.length>0?`<div class="alert alert-r" style="cursor:pointer" onclick="finNavTo('inadimplencia')">🔴 ${atrasados.length} inadimplente(s) — clique para ver</div>`:''}
+    ${_geralPonteHTML(mesCur,resultado)}
     ${_geralReceitasHTML}
     <div class="card">
       <div class="card-title">📊 Receitas vs Despesas — 6 Meses</div>
       <div style="position:relative;height:160px"><canvas id="fin-chart-bar"></canvas></div>
     </div>
     <div class="card">
-      <div class="card-title">🥊 Distribuição por Modalidade</div>
+      <div class="card-title">🥊 Distribuição por Modalidade (hoje)</div>
       <div style="display:flex;gap:14px;align-items:center">
         <div style="position:relative;width:90px;height:90px;flex-shrink:0"><canvas id="fin-chart-modal"></canvas></div>
         <div style="flex:1">
