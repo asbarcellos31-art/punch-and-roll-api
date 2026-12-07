@@ -736,6 +736,7 @@ function planosDe(mod) {
 
 let _renovPlano = null;
 let _renovDesconto = 0;
+let _renovCupom = null; // cupom de uso único aplicado (não vale no débito automático)
 
 function aplicarCupom() {
   const cod = (document.getElementById('renov-cupom').value||'').trim().toUpperCase();
@@ -746,14 +747,21 @@ function aplicarCupom() {
     'PRIMEIRAULA': {fixo:10,  label:'R$10 de desconto'},
     'PUNCH10':     {fixo:10,  label:'R$10 de desconto'},
     'VOLTA':       {fixo:15,  label:'R$15 de desconto'},
+    // Prêmio BLACK PR (indicação): 50% em UMA mensalidade, só Pix ou cartão. Apagar esta linha depois do uso.
+    'BLACKPR-H46M5': {pct:0.50, unico:true, desde:'2026-12-07', label:'BLACK PR — 50% nesta mensalidade (uso único)'},
   };
   const cupom = CUPONS[cod];
-  if (!cupom) {
-    _renovDesconto = 0;
-    msg.style.display='block'; msg.style.color='#f87171'; msg.textContent='❌ Cupom inválido ou expirado.';
-    return;
-  }
   const p = _renovPlano;
+  const erroCupom = t => { _renovDesconto = 0; _renovCupom = null; msg.style.display='block'; msg.style.color='#f87171'; msg.textContent='❌ '+t; };
+  if (!cupom) return erroCupom('Cupom inválido ou expirado.');
+  if (cupom.unico) {
+    if (!p || p.meses !== 1) return erroCupom('Este cupom vale só para o plano mensal.');
+    // Já usado por este aluno: mensal pago depois da criação do cupom com metade do preço
+    const usado = (cache.pagamentos||[]).some(x => x.status==='pago' && String(x.data_pagamento||'').slice(0,10) >= cupom.desde
+      && [159,199,269,329,179,219,289,349].some(b => Math.abs(parseFloat(x.valor) - b/2) < 0.02));
+    if (usado) return erroCupom('Este cupom já foi utilizado.');
+  }
+  _renovCupom = cupom.unico ? cod : null;
   const desc = cupom.pct ? Math.round(p.valor * cupom.pct * 100) / 100 : cupom.fixo;
   _renovDesconto = desc;
   const totalCom = (p.valor - desc) * p.meses;
@@ -861,6 +869,10 @@ async function confirmarRenovacao() {
     renovSelecionarMod(_renovMod);
     renovSelecionarPlano(_id,_atual.nome,_atual.valor,_atual.meses);
     alert('O valor deste plano foi atualizado. Confira o novo valor antes de pagar.');
+    return;
+  }
+  if(_renovCupom && _renovDesconto && (window._renovMetodo||'pix')==='recorrente') {
+    alert('Este cupom vale só para pagamento único (Pix ou cartão), não para o débito automático.');
     return;
   }
   btn.disabled=true; btn.textContent='Processando...';
