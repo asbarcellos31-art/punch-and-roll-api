@@ -752,7 +752,9 @@ function aplicarCupom() {
   };
   const cupom = CUPONS[cod];
   const p = _renovPlano;
-  const erroCupom = t => { _renovDesconto = 0; _renovCupom = null; msg.style.display='block'; msg.style.color='#f87171'; msg.textContent='❌ '+t; };
+  const erroCupom = t => { _renovDesconto = 0; _renovCupom = null;
+    if (p) document.getElementById('renov-total').textContent = fmtR(p.valor*p.meses)+(p.meses>1?' ('+p.meses+'x de '+fmtR(p.valor)+')':'');
+    msg.style.display='block'; msg.style.color='#f87171'; msg.textContent='❌ '+t; };
   if (!cupom) return erroCupom('Cupom inválido ou expirado.');
   if (cupom.unico) {
     if (!p || p.meses !== 1) return erroCupom('Este cupom vale só para o plano mensal.');
