@@ -975,6 +975,7 @@ async function ativarRecorrente(){
     body:JSON.stringify({plano_id:S.planoId,plano_nome:S.plano.nome+' — '+S.plano.desc,valor:S.plano.valor,meses:S.plano.meses})});
   const d=await r.json().catch(()=>({}));
   if(!r.ok||!d.init_point) throw new Error(d.error||'Não foi possível abrir o débito automático. Tente de novo ou use Pix/cartão.');
+  localStorage.setItem('pr_assinatura_em',Date.now()); // portal não oferece pagar de novo enquanto confirma
   window.location.href=d.init_point;
 }
 

@@ -224,9 +224,17 @@ async function iniciarApp() {
   document.getElementById('top-name').textContent = aluno.nome.split(' ')[0];
   await carregarTudo();
   navTo('inicio');
-  if (aluno.status==='aguardando_pagamento'||aluno.status==='inativo') {
+  if (/assinatura=ativada/.test(location.search)) localStorage.setItem('pr_assinatura_em', Date.now());
+  if (!(aluno.status==='aguardando_pagamento'||aluno.status==='inativo')) localStorage.removeItem('pr_assinatura_em');
+  if ((aluno.status==='aguardando_pagamento'||aluno.status==='inativo') && !assinaturaEmConfirmacao()) {
     setTimeout(()=>abrirRenovacao(),400);
   }
+}
+// Débito automático ativado há menos de 48 h e ainda sem confirmação no sistema:
+// não oferecer pagar de novo (uma nova assinatura cancelaria a que já cobrou).
+function assinaturaEmConfirmacao(){
+  const t=parseInt(localStorage.getItem('pr_assinatura_em')||'0');
+  return t && (Date.now()-t) < 48*3600*1000;
 }
 
 async function carregarTudo() {
@@ -327,7 +335,10 @@ function renderInicio() {
       <div class="kpi ${sCls}"><div class="kpi-label">Mensalidade</div><div class="kpi-val" style="font-size:14px">${sTxt}</div><div class="kpi-sub">Venc: ${fmtD(a.venc)}</div></div>
       <div class="kpi kb"><div class="kpi-label">Plano</div><div class="kpi-val" style="font-size:13px;line-height:1.2">${(a.plano||'—').split('—')[0].trim()}</div><div class="kpi-sub">${fmtR(a.valor)}/mês</div></div>
     </div>
-    ${aguardando?`<div class="alert-r" style="text-align:center">
+    ${aguardando&&assinaturaEmConfirmacao()?`<div class="alert-y" style="text-align:center">
+      ⏳ <strong>Débito automático em confirmação.</strong> Assim que o Mercado Pago confirmar a primeira cobrança, seu acesso é liberado. <strong>Não é preciso pagar de novo.</strong>
+    </div>`:''}
+    ${aguardando&&!assinaturaEmConfirmacao()?`<div class="alert-r" style="text-align:center">
       ⏳ <strong>Pagamento pendente.</strong> Complete seu pagamento para liberar o acesso.<br>
       <button onclick="abrirRenovacao()" style="margin-top:10px;padding:10px 24px;background:var(--red);color:#fff;border:none;border-radius:8px;font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:1px;cursor:pointer">💳 FAZER PAGAMENTO</button>
     </div>`:''}
@@ -913,6 +924,7 @@ async function confirmarRenovacao() {
       });
       if(!res.init_point) throw new Error('Não foi possível gerar o link de assinatura');
       fecharRenovacao();
+      localStorage.setItem('pr_assinatura_em', Date.now());
       window.location.href = res.init_point;
     } else {
       // cartão — tokeniza e cobra direto via API (parcela fixa sem juros), sem redirecionar pro Mercado Pago
