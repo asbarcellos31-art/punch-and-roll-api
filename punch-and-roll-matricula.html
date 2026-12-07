@@ -248,6 +248,15 @@ body{font-family:'DM Sans',sans-serif;background:var(--black);color:var(--white)
     <div class="pay-tabs">
       <button class="pay-tab active" id="pay-pix-tab" onclick="setPayMethod('pix')">🔲 PIX</button>
       <button class="pay-tab" id="pay-credit-tab" onclick="setPayMethod('credito')">💳 Cartão de Crédito</button>
+      <button class="pay-tab" id="pay-rec-tab" onclick="setPayMethod('recorrente')">🔄 Recorrente</button>
+    </div>
+
+    <!-- RECORRENTE (débito automático mensal no cartão, via assinatura do Mercado Pago) -->
+    <div class="pix-box" id="rec-box" style="text-align:left">
+      <div style="font-size:14px;color:var(--white);font-weight:600;margin-bottom:8px">🔄 Débito automático no cartão</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.6" id="rec-info"></div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px">Ao tocar no botão abaixo, você vai para o <strong style="color:var(--white)">Mercado Pago</strong> para cadastrar o cartão e confirmar. O valor <strong style="color:var(--white)">não ocupa o limite inteiro</strong> do cartão: é cobrado mês a mês.</div>
+      <div id="rec-termos" style="display:none;font-size:11px;color:#fbbf24;line-height:1.6;margin-top:10px"></div>
     </div>
 
     <!-- PIX -->
@@ -423,7 +432,7 @@ function setStep(n){
     if(banner) banner.style.display='block';
     if(btn){btn.innerHTML='🧪 SIMULAR MATRÍCULA';btn.onclick=simularMatricula;btn.style.background='#b45309';}
     if(rodape) rodape.style.display='none';
-    document.querySelectorAll('.pay-tabs,.pix-box,.credit-box').forEach(el=>el.style.display='none');
+    document.querySelectorAll('.pay-tabs,.pix-box,.credit-box,#rec-box').forEach(el=>el.style.display='none');
   }
   window.scrollTo({top:document.getElementById('matricula').offsetTop-20,behavior:'smooth'});
 }
@@ -508,7 +517,8 @@ function irParaPagamento(){
   renderResumoPagamento();
   atualizarParcelamento();
   document.getElementById('pix-valor-display').textContent=fmtR(valorFinal());
-  document.getElementById('btn-pagar').innerHTML=S.payMethod==='pix'?'GERAR PIX':'CONFIRMAR PAGAMENTO';
+  document.getElementById('btn-pagar').innerHTML=rotuloPagar();
+  if(S.payMethod==='recorrente') atualizarRecorrente();
 }
 
 function gerarContratoHTML(){
@@ -839,7 +849,10 @@ function setPayMethod(m){
   document.getElementById('pay-credit-tab').classList.toggle('active',m==='credito');
   document.getElementById('pix-box').classList.toggle('active',m==='pix');
   document.getElementById('credit-box').classList.toggle('active',m==='credito');
-  document.getElementById('btn-pagar').innerHTML=m==='pix'?'GERAR PIX':'CONFIRMAR PAGAMENTO';
+  document.getElementById('pay-rec-tab').classList.toggle('active',m==='recorrente');
+  document.getElementById('rec-box').classList.toggle('active',m==='recorrente');
+  if(m==='recorrente') atualizarRecorrente();
+  document.getElementById('btn-pagar').innerHTML=rotuloPagar();
 }
 
 function atualizarParcelamento(){
@@ -905,7 +918,7 @@ async function simularMatricula(){
 function mostrarErro(msg){
   const btn=document.getElementById('btn-pagar');
   btn.disabled=false;btn.style.background='';
-  btn.innerHTML=S.payMethod==='pix'?'GERAR PIX':'CONFIRMAR PAGAMENTO';
+  btn.innerHTML=rotuloPagar();
   const box=document.getElementById('pay-error-box');
   box.style.display='block';
   box.innerHTML='<div style="color:#f87171;font-weight:600;margin-bottom:10px">❌ '+msg+'</div>'+
@@ -923,7 +936,8 @@ async function salvarAlunoSeNecessario(payMethod){
       parentesco:S.dados.parentesco,saude:S.dados.saude,alergia:S.dados.alergia,
       nivel:S.dados.nivel,modalidade:S.modalidade,planoId:S.planoId,
       plano:S.plano.nome+' — '+S.plano.desc,valor:S.plano.valor,meses:S.plano.meses,
-      inicio:todayStr,venc:calcVenc(todayStr,S.plano.meses),
+      // Recorrente: vence hoje; cada cobrança mensal do Mercado Pago estende 1 mês
+      inicio:todayStr,venc:payMethod==='recorrente'?todayStr:calcVenc(todayStr,S.plano.meses),
       payMethod:payMethod,obs:'',origem:'auto-cadastro'
     })
   });
@@ -936,12 +950,41 @@ async function salvarAlunoSeNecessario(payMethod){
   fetch(API_URL+'/api/contratos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({aluno_id:S.alunoId,plano:S.plano.nome+' — '+S.plano.desc,modalidade:S.modalidade,valor:S.plano.valor,meses:S.plano.meses,freq:S.freq,contrato_html:gerarContratoHTML(),nome:S.dados.nome,email:S.dados.email})}).catch(()=>{});
 }
 
+function rotuloPagar(){return S.payMethod==='pix'?'GERAR PIX':S.payMethod==='recorrente'?'ATIVAR DÉBITO AUTOMÁTICO 🔄':'CONFIRMAR PAGAMENTO';}
+
+// Recorrente: cobra o valor mensal do plano todo mês. Cupom não vale aqui (seria desconto em todas as cobranças).
+function atualizarRecorrente(){
+  const p=S.plano; if(!p) return;
+  const per=p.meses===1?'':p.meses===6?' durante os 6 meses do semestral':' durante os 12 meses do anual';
+  document.getElementById('rec-info').innerHTML='Cobrança de <strong style="color:var(--white)">'+fmtR(p.valor)+' por mês</strong>'+per+', direto no cartão.'+(S.desconto>0?'<br><span style="color:#fbbf24">Cupons valem só no Pix ou no cartão à vista/parcelado.</span>':'');
+  const t=document.getElementById('rec-termos');
+  if(p.meses>1){t.style.display='block';t.innerHTML='⚠️ Plano com fidelidade de '+p.meses+' meses. Cancelamento antecipado exige aviso com 30 dias de antecedência e multa de 30% sobre o valor restante.';}
+  else t.style.display='none';
+}
+
+// Cria o cadastro, entra no portal com a senha inicial e abre a assinatura no Mercado Pago
+async function ativarRecorrente(){
+  await salvarAlunoSeNecessario('recorrente');
+  const login=await fetch(API_URL+'/api/auth/aluno',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({login:S.dados.email,senha:'123'})});
+  const ld=await login.json().catch(()=>({}));
+  if(!login.ok||!ld.token) throw new Error('Você já tem cadastro com este e-mail. Entre no Portal do Aluno (punchandroll.com.br/punch-and-roll-portal.html), toque em Financeiro e escolha "Recorrente".');
+  localStorage.setItem('pr_aluno_token',ld.token); // volta do Mercado Pago já logado no portal
+  const r=await fetch(API_URL+'/api/alunos/me/assinar',{method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+ld.token},
+    body:JSON.stringify({plano_id:S.planoId,plano_nome:S.plano.nome+' — '+S.plano.desc,valor:S.plano.valor,meses:S.plano.meses})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||!d.init_point) throw new Error(d.error||'Não foi possível abrir o débito automático. Tente de novo ou use Pix/cartão.');
+  window.location.href=d.init_point;
+}
+
 async function processarPagamento(){
   const btn=document.getElementById('btn-pagar');
   btn.disabled=true;btn.innerHTML='<span class="spinner"></span>PROCESSANDO...';
   document.getElementById('pay-error-box').style.display='none';
 
   try{
+    if(S.payMethod==='recorrente'){ await ativarRecorrente(); return; }
     if(S.payMethod==='pix'){
       await salvarAlunoSeNecessario('pix');
 
