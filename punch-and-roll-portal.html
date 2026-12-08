@@ -759,7 +759,7 @@ function aplicarCupom() {
     'PUNCH10':     {fixo:10,  label:'R$10 de desconto'},
     'VOLTA':       {fixo:15,  label:'R$15 de desconto'},
     // Prêmio BLACK PR (indicação): 50% em UMA mensalidade, só Pix ou cartão. Apagar esta linha depois do uso.
-    'BLACKPR-H46M5': {pct:0.50, unico:true, desde:'2026-12-07', label:'BLACK PR — 50% nesta mensalidade (uso único)'},
+    // Cupons de uso único (unico:true, desde:'AAAA-MM-DD') — apagar a linha depois do uso. BLACKPR-H46M5 usado por Kauã Pires em 07/12/2026.
   };
   const cupom = CUPONS[cod];
   const p = _renovPlano;
