@@ -389,6 +389,9 @@ let S={modalidade:'boxe',freq:'3x',planoId:null,plano:null,payMethod:'pix',dados
 
 const CUPONS={
   'FAMILIAPR10':{desconto:0.10,label:'Família Punch and Roll — 10% de desconto'},
+  // Cupom de uso único (unico:true): vale para o primeiro que usar, só no mensal (Pix/cartão).
+  // Sai do ar sozinho depois do uso (cupom_unico.sh na pasta de backups). Mesmo código do portal.
+  'BLACKPR-W59MU':{desconto:0.50,unico:true,label:'Prêmio BLACK PR — 50% de desconto na 1ª mensalidade'},
 };
 
 function aplicarCupom(){
@@ -396,7 +399,11 @@ function aplicarCupom(){
   const el=document.getElementById('cupom-msg');
   if(!code){el.style.display='none';return;}
   const cupom=CUPONS[code];
-  if(!cupom){
+  if(cupom&&cupom.unico&&(!S.plano||S.plano.meses!==1)){
+    el.style.display='block';el.style.color='#f87171';
+    el.textContent='❌ Este cupom vale só para o plano mensal.';
+    S.cupom=null;S.desconto=0;
+  }else if(!cupom){
     el.style.display='block';el.style.color='#f87171';
     el.textContent='❌ Cupom inválido ou expirado.';
     S.cupom=null;S.desconto=0;
@@ -414,6 +421,7 @@ function aplicarCupom(){
 function valorFinal(){
   if(!S.plano)return 0;
   const total=S.plano.valor*S.plano.meses;
+  if(S.cupom&&CUPONS[S.cupom]?.unico&&S.plano.meses!==1)return total; // cupom de uso único: só mensal
   return S.desconto>0?Math.round(total*(1-S.desconto)):total;
 }
 
