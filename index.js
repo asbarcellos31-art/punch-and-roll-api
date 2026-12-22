@@ -1658,6 +1658,12 @@ const FERIADOS = {
                   checkin: '⚠️ Excepcionalmente na quarta-feira, 18/11, não haverá aulas a partir das 19h30, em virtude de um compromisso da equipe. Na quinta, 19/11, as aulas voltam ao normal. 💪' },
   '2026-11-20': { checkin: '📢 Feriado — Não haverá aula nesse dia. Retornamos normalmente na segunda-feira, dia 23/11. Bom feriado! 💪',
                   titulo: '📢 Sexta (20/11) é feriado', texto: 'Não teremos aula. Retornamos na segunda, 23/11. 🥊' },
+  '2026-12-24': { checkin: '🎄 Véspera de Natal — Não haverá aula nos dias 24 e 25/12. Retornamos normalmente na segunda-feira, dia 28/12. Boas festas! 💪',
+                  titulo: '🎄 Quinta (24/12) e sexta (25/12): sem aula', texto: 'Recesso de Natal. Retornamos na segunda, 28/12. Boas festas! 🥊' },
+  '2026-12-25': { checkin: '🎄 Natal — Não haverá aula nos dias 24 e 25/12. Retornamos normalmente na segunda-feira, dia 28/12. Feliz Natal! 💪' },
+  '2026-12-31': { checkin: '🎆 Véspera de Ano Novo — Não haverá aula nos dias 31/12 e 01/01. Retornamos normalmente na segunda-feira, dia 04/01. Feliz 2027! 💪',
+                  titulo: '🎆 Quinta (31/12) e sexta (01/01): sem aula', texto: 'Recesso de Ano Novo. Retornamos na segunda, 04/01. Feliz 2027! 🥊' },
+  '2027-01-01': { checkin: '🎆 Ano Novo — Não haverá aula nos dias 31/12 e 01/01. Retornamos normalmente na segunda-feira, dia 04/01. Feliz 2027! 💪' },
 };
 // Banner do portal: feriados de hoje até 6 dias à frente (some sozinho no dia seguinte)
 app.get('/api/feriados/proximos', (req, res) => {
